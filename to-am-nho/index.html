@@ -92,7 +92,62 @@ button:disabled{opacity:.45;cursor:default}
 <div id="end" class="card center hide"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+/* Kết nối hai người qua máy chủ chuyển tiếp MQTT công khai (WebSocket) */
+if(window.mqtt)(()=>{
+const URL_='wss://broker.emqx.io:8084/mqtt',ROOT='toamnho-v1/';
+class Em{constructor(){this.h={}}on(e,f){this.h[e]=f}emit(e,v){this.h[e]&&this.h[e](v)}}
+class Link extends Em{
+  constructor(cli,to,from){super();Object.assign(this,{cli,to,from,open:false,last:Date.now()})}
+  post(o){this.cli.publish(this.to,JSON.stringify({...o,from:this.from}))}
+  send(m){if(this.open)this.post({type:'data',m})}
+  start(){this.open=true;this.last=Date.now();
+    this.beat=setInterval(()=>{this.post({type:'ping'});if(Date.now()-this.last>12000)this.close()},1000);
+    this.emit('open')}
+  close(){if(!this.open)return;this.open=false;clearInterval(this.beat);this.post({type:'bye'});this.emit('close')}
+  got(d){this.last=Date.now();if(d.type==='data')this.emit('data',d.m);if(d.type==='bye')this.close()}
+}
+window.Peer=class extends Em{
+  constructor(id){super();this.id=typeof id==='string'?id:null;this.me=Math.random().toString(36).slice(2,10);
+    this.cli=mqtt.connect(URL_,{connectTimeout:8000,reconnectPeriod:1500});
+    let ready=false,fails=0;
+    this.cli.on('error',()=>{});
+    this.cli.on('close',()=>{if(!ready&&++fails===3)this.emit('error',{type:'network'})});
+    this.cli.on('connect',()=>{if(ready)return;
+      const go=()=>{ready=true;this.emit('open')};
+      this.id?this.cli.subscribe(ROOT+this.id+'/h',go):go()});
+    this.cli.on('message',(t,buf)=>{let d;try{d=JSON.parse(buf)}catch(e){return}
+      if(this.id)this.asHost(d);else this.asGuest(d)});
+    addEventListener('pagehide',()=>this.link&&this.link.close());
+  }
+  asHost(d){
+    const to=ROOT+this.id+'/g/'+d.from,L=this.link;
+    if(L&&L.open&&L.guest===d.from){if(d.type==='join')L.post({type:'ok'});else L.got(d);return}
+    if(d.type!=='join')return;
+    if(L&&L.open){this.cli.publish(to,JSON.stringify({type:'full'}));return}
+    this.link=new Link(this.cli,to,'host');this.link.guest=d.from;
+    this.emit('connection',this.link);this.link.post({type:'ok'});this.link.start();
+  }
+  connect(room){
+    const L=this.link=new Link(this.cli,ROOT+room+'/h',this.me);
+    let tries=0;
+    const ask=()=>{if(++tries>7){stop();this.emit('error',{type:'peer-unavailable'})}else L.post({type:'join'})};
+    const stop=()=>clearInterval(this.asking);
+    L.stopAsking=stop;
+    this.cli.subscribe(ROOT+room+'/g/'+this.me,()=>{ask();this.asking=setInterval(ask,1500)});
+    return L;
+  }
+  asGuest(d){
+    const L=this.link;if(!L)return;
+    if(d.type==='full'){L.stopAsking();this.emit('error',{type:'phong-da-du-nguoi'})}
+    else if(d.type==='ok'){if(!L.open){L.stopAsking();L.start()}}
+    else if(L.open)L.got(d);
+  }
+  destroy(){if(this.link)this.link.close();clearInterval(this.asking);this.cli.end(true)}
+};
+})();
+</script>
 <script>
 const $=id=>document.getElementById(id);
 const ROLE={bo:'👨 Bố',me:'👩 Mẹ'};
