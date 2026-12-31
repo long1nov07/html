@@ -96,7 +96,7 @@ button:disabled{opacity:.45;cursor:default}
 <script>
 /* Kết nối hai người qua máy chủ chuyển tiếp MQTT công khai (WebSocket) */
 if(window.mqtt)(()=>{
-const URL_='wss://broker.emqx.io:8084/mqtt',ROOT='toamnho-v1/';
+const URL_='wss://mqtt.eclipseprojects.io:443/mqtt',ROOT='toamnho-v1/';
 class Em{constructor(){this.h={}}on(e,f){this.h[e]=f}emit(e,v){this.h[e]&&this.h[e](v)}}
 class Link extends Em{
   constructor(cli,to,from){super();Object.assign(this,{cli,to,from,open:false,last:Date.now()})}
