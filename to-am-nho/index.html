@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tổ Ấm Nhỏ</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#fff4ec;color:#3b2f2a;min-height:100vh;padding:10px}
+.wrap{max-width:880px;margin:0 auto}
+.card{background:#fff;border-radius:18px;padding:14px;box-shadow:0 4px 16px #c9876822;margin-bottom:10px}
+h1{font-size:30px;text-align:center;color:#e0684b}
+h3{font-size:16px;margin-bottom:8px}
+p{line-height:1.45;margin:6px 0}
+.center{text-align:center}
+button,input,select{font:inherit;border-radius:12px;border:2px solid #f0d5c6;background:#fff;color:inherit;padding:10px 12px}
+button{cursor:pointer;font-weight:600}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:#e0684b;border-color:#e0684b;color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.bar{height:9px;background:#f3e6de;border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:#6bbf83;transition:width .4s}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;font-size:12px;text-align:center}
+.top{display:flex;justify-content:space-between;font-weight:700;font-size:14px;gap:8px}
+#baby{display:block;margin:4px auto;height:150px}
+.players{display:grid;gap:10px}
+.players.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:620px){.players.two{grid-template-columns:1fr}}
+.bo{border-top:6px solid #5b8fd6}.me{border-top:6px solid #e377a0}
+.task{border:2px solid #f0d5c6;border-radius:12px;padding:8px;margin-bottom:6px;font-size:14px}
+.task .bar{margin-top:6px;height:6px}
+.task .bar i{background:#f0a030}
+.clue{background:#fff6cf;border-radius:12px;padding:8px;margin-bottom:6px;font-size:14px}
+.sos{background:#ffe3e0;border:3px solid #d93a2b;border-radius:14px;padding:10px;margin-bottom:8px}
+.sos button{width:100%;margin-top:6px;text-align:left}
+.sos .bar i{background:#d93a2b}
+.log{font-size:13px;max-height:110px;overflow:auto}
+.hide{display:none}
+.code{font-size:34px;font-weight:800;letter-spacing:6px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div id="menu">
+  <div class="card center">
+    <h1>🍼 Tổ Ấm Nhỏ</h1>
+    <p>Hai người, một em bé, mười hai tháng.<br>Bỏ sót nhiệm vụ, bé có thể rời xa bất cứ lúc nào.</p>
+    <div class="row">
+      <input id="bname" placeholder="Tên em bé" value="Bông" maxlength="14">
+      <select id="speed"><option value="0.7">Dễ</option><option value="1" selected>Vừa</option><option value="1.5">Khó</option></select>
+    </div>
+  </div>
+  <div class="card center">
+    <h3>📱📱 Chơi hai máy (online)</h3>
+    <p>Bạn là ai?</p>
+    <div class="row"><button id="rbo">👨 Bố</button><button id="rme" class="primary">👩 Mẹ</button></div>
+    <div class="row"><button id="host" class="primary">Tạo phòng</button></div>
+    <div class="row"><input id="code" placeholder="Mã phòng" maxlength="5" size="9"><button id="join">Vào phòng</button></div>
+    <p id="net"></p>
+  </div>
+  <div class="card center">
+    <h3>💻 Chơi chung một máy</h3>
+    <div class="row"><button id="local" class="primary">Bắt đầu ngay</button></div>
+  </div>
+</div>
+
+<div id="game" class="hide">
+  <div class="card">
+    <div class="top"><span id="age"></span><span id="score"></span></div>
+    <div class="bar" style="margin-top:6px"><i id="year" style="background:#e0684b"></i></div>
+    <svg id="baby" viewBox="0 0 200 200" role="img" aria-label="Em bé">
+      <g id="bbody">
+        <ellipse cx="100" cy="158" rx="55" ry="34" fill="#9fd3e8"/>
+        <circle cx="100" cy="90" r="58" fill="#ffd9bd"/>
+        <path d="M92 34q10-18 20-2q-10-4-8 8" fill="none" stroke="#8a5a3b" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="66" cy="108" r="9" fill="#ffb3a7"/><circle cx="134" cy="108" r="9" fill="#ffb3a7"/>
+        <path id="eyes" fill="none" stroke="#3b2f2a" stroke-width="5" stroke-linecap="round"/>
+        <path id="mouth" fill="none" stroke="#3b2f2a" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <div class="center" id="mood" style="font-weight:700;margin-bottom:8px"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div id="sos"></div>
+  <div class="players" id="players"></div>
+  <div class="card log" id="log"></div>
+</div>
+
+<div id="end" class="card center hide"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const ROLE={bo:'👨 Bố',me:'👩 Mẹ'};
+const STAT={no:'🍼 No',sach:'🧷 Sạch',ngu:'😴 Ngủ',vui:'💗 Vui',khoe:'❤️ Sức khỏe'};
+const MONTH_SEC=40;
+
+/* Việc chăm bé: làm đúng thứ tự các bước. from/to = tháng tuổi */
+const ACT={
+ bu:{n:'🤱 Cho bú',who:'me',to:6,fx:{no:45,vui:5},steps:['Rửa tay','Bế đầu cao','Cho bé bú','Vỗ ợ hơi']},
+ sua:{n:'🍼 Pha sữa',to:12,fx:{no:40},steps:['Rửa tay','Rót nước ấm','Đong bột đúng vạch','Thử giọt sữa lên cổ tay','Cho bé bú']},
+ dam:{n:'🥣 Ăn dặm',from:6,fx:{no:50,vui:5},steps:['Rửa tay','Nghiền thật nhuyễn','Để nguội','Đút từng thìa nhỏ']},
+ ta:{n:'🧷 Thay tã',fx:{sach:55},steps:['Cởi tã bẩn','Lau từ trước ra sau','Thấm khô','Mặc tã mới']},
+ tam:{n:'🛁 Tắm bé',fx:{sach:80,vui:8},steps:['Pha nước ấm','Thử nước bằng khuỷu tay','Đỡ đầu cổ bé','Tắm nhanh','Lau khô, ủ ấm']},
+ ru:{n:'🌙 Ru ngủ',fx:{ngu:55},steps:['Tắt bớt đèn','Ầu ơ…','Vỗ nhè nhẹ','Đặt bé nằm NGỬA']},
+ choi:{n:'🧸 Chơi với bé',fx:{vui:40,ngu:-6},steps:['Gọi tên bé','Ú òa!','Thơm má']}
+};
+
+/* Nhiệm vụ theo tuổi: [tháng, người làm, tên, các bước] */
+const QUEST=[
+ [0,'bo','Đi làm giấy khai sinh',['Lấy giấy chứng sinh','Mang giấy tờ bố mẹ','Nộp tại phường/xã']],
+ [0,'me','Chăm sóc rốn cho bé',['Rửa tay','Giữ rốn khô thoáng','Không đắp lá, thuốc lạ']],
+ [2,'bo','Đưa bé đi tiêm phòng',['Mang sổ tiêm','Khám trước tiêm','Tiêm','Ở lại theo dõi 30 phút']],
+ [4,'me','Tập cho bé lẫy',['Trải thảm','Đặt bé nằm sấp khi THỨC','Ngồi canh bé','Vỗ tay cổ vũ']],
+ [6,'bo','Sắm đồ ăn dặm',['Mua ghế ăn','Mua thìa mềm','Luộc tiệt trùng']],
+ [8,'bo','Bé biết bò! Làm nhà an toàn',['Bịt ổ điện','Bọc góc bàn','Cất thuốc, hóa chất','Nhặt vật nhỏ']],
+ [9,'me','Dạy bé gọi bố mẹ',['Nhìn vào mắt bé','Nói chậm: "Ba…"','Nói chậm: "Mẹ…"','Khen bé']],
+ [10,'bo','Tập đứng cho bé',['Dọn vật sắc nhọn','Đỡ hai tay bé','Để bé tự vịn']],
+ [11,'me','Chuẩn bị tiệc thôi nôi',['Đặt bánh','Mời ông bà','Bày đồ cho bé bốc']]
+];
+
+/* Nguy hiểm: [từ tháng, đến tháng, tình huống, đáp án đúng, sai 1, sai 2] */
+const SOS=[
+ [0,8,'Bé sặc sữa, không khóc được, môi tím!','Úp bé dọc cẳng tay, đầu thấp, vỗ lưng','Cho uống thêm nước','Bế xốc lên lắc mạnh'],
+ [0,3,'Bé 38,5°C, bỏ bú, li bì.','Đưa đi bệnh viện ngay','Đắp chăn cho ra mồ hôi','Đợi đến sáng xem sao'],
+ [0,7,'Bé đang ngủ thì lật úp, mặt vùi vào gối!','Lật bé nằm ngửa, bỏ gối ra','Để yên cho bé ngủ ngon','Đắp thêm chăn'],
+ [3,12,'Bé lên cơn co giật!','Đặt nằm nghiêng, gọi 115','Nhét thìa vào miệng bé','Ghì chặt tay chân'],
+ [6,12,'Bà định cho bé nếm mật ong.','Ngăn lại: dưới 1 tuổi không ăn mật ong','Cho nếm một chút thôi','Pha mật ong với sữa'],
+ [7,12,'Bé vừa nuốt viên pin cúc áo!','Đi cấp cứu ngay, không gây nôn','Móc họng cho bé nôn','Chờ bé đi ngoài ra'],
+ [8,12,'Bé ngã từ giường, nôn và lừ đừ.','Gọi 115 / đến bệnh viện ngay','Cho bé ngủ một giấc','Xoa dầu vào đầu'],
+ [8,12,'Bé hóc, ho không ra tiếng!','Vỗ lưng, ấn ngực và gọi 115','Thò tay móc mù trong họng','Cho bé uống nước']
+];
+
+/* Giải mã tiếng khóc: một người nghe manh mối, người kia chọn */
+const CRY=[
+ ['Bé chép miệng, mút tay, quay đầu tìm ti.','no'],
+ ['Bé dụi mắt, ngáp liên tục.','ngu'],
+ ['Bé ngọ nguậy, có mùi "lạ lạ".','sach'],
+ ['Bé nhìn quanh, giơ tay đòi bế.','vui']
+];
+const CRYBTN={no:'Bé đói',ngu:'Bé buồn ngủ',sach:'Bé bẩn tã',vui:'Bé muốn được bế'};
+
+let S=null,mode=null,myRole='me',peer=null,conn=null,timer=null,cache={};
+const rnd=a=>a[Math.random()*a.length|0];
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(p=>p[1]);
+const clamp=v=>Math.max(0,Math.min(100,v));
+const month=()=>Math.min(12,Math.floor(S.t/MONTH_SEC));
+
+function newState(){
+  return{name:$('bname').value.trim()||'Bông',sp:+$('speed').value,t:0,score:0,
+    st:{no:80,sach:85,ngu:80,vui:80,khoe:100},
+    p:{bo:{en:100,doing:null,rest:0},me:{en:100,doing:null,rest:0}},
+    tasks:[],qdone:{},sos:null,cry:null,nextSos:30,nextCry:15,log:[],over:null,paused:false,id:0};
+}
+function log(m){S.log.unshift(`Tháng ${month()}: ${m}`);S.log.length=Math.min(S.log.length,30)}
+function die(why){S.over={win:false,why}}
+function hurt(n,why){S.st.khoe=clamp(S.st.khoe-n);if(why)log('⚠️ '+why);if(S.st.khoe<=0)die(why||'Bé kiệt sức vì không được chăm sóc.')}
+
+function tick(dt){
+  if(!S||S.over||S.paused)return;
+  S.t+=dt;const k=S.sp*dt,st=S.st;
+  st.no=clamp(st.no-1.5*k);st.sach=clamp(st.sach-1.1*k);st.ngu=clamp(st.ngu-1.0*k);st.vui=clamp(st.vui-1.0*k);
+  const empty=['no','sach','ngu','vui'].filter(x=>st[x]<=0);
+  if(empty.length)hurt(2.5*k*empty.length);
+  else if(['no','sach','ngu','vui'].every(x=>st[x]>45))st.khoe=clamp(st.khoe+.5*dt);
+  if(S.over){S.over.why='Bé bị bỏ '+empty.map(x=>({no:'đói',sach:'bẩn',ngu:'mất ngủ',vui:'cô đơn'})[x]).join(', ')+' quá lâu.';return}
+  for(const r in S.p){const p=S.p[r];if(p.rest>0){p.rest-=dt;p.en=clamp(p.en+9*dt)}else p.en=clamp(p.en+.6*dt)}
+
+  const m=month();
+  QUEST.forEach((q,i)=>{if(m>=q[0]&&!S.qdone[i]){S.qdone[i]=1;const d=50/S.sp;S.tasks.push({id:++S.id,i,left:d,max:d,step:0})}});
+  S.tasks=S.tasks.filter(t=>{t.left-=dt;if(t.left>0)return true;const q=QUEST[t.i];hurt(22,`${ROLE[q[1]]} bỏ lỡ: ${q[2]}`);return false});
+
+  if(S.sos){S.sos.left-=dt;if(S.sos.left<=0)die('Không kịp cấp cứu: '+SOS[S.sos.i][2])}
+  else if((S.nextSos-=dt)<=0){
+    const list=SOS.map((s,i)=>i).filter(i=>m>=SOS[i][0]&&m<=SOS[i][1]);
+    const i=rnd(list),d=18/Math.sqrt(S.sp);
+    S.sos={i,left:d,max:d,opts:shuffle([3,4,5]),who:rnd(['bo','me']),called:false};
+    S.nextSos=(35+Math.random()*25)/S.sp;
+  }
+  if(S.cry){S.cry.left-=dt;if(S.cry.left<=0){S.cry=null;st.vui=clamp(st.vui-20);hurt(8,'Bé khóc mà không ai hiểu')}}
+  else if((S.nextCry-=dt)<=0){
+    const d=16/Math.sqrt(S.sp);
+    S.cry={i:Math.random()*CRY.length|0,hear:rnd(['bo','me']),left:d,max:d};
+    S.nextCry=(22+Math.random()*15)/S.sp;
+  }
+  if(!S.over&&S.t>=MONTH_SEC*12){
+    if(S.tasks.length===0&&!S.sos)S.over={win:true};
+  }
+}
+
+/* Mọi thao tác đều đi qua đây (máy chủ phòng xử lý) */
+function apply(r,a){
+  if(!S||S.over||S.paused)return;
+  const p=S.p[r];
+  if(a.k==='rest'){if(p.rest<=0){p.rest=7;p.doing=null}return}
+  if(a.k==='sos'){
+    const s=S.sos;if(!s)return;
+    if(a.v==='call'){if(r!==s.who){s.called=true}return}
+    if(r!==s.who)return;
+    if(a.v===3){
+      if(!s.called)S.st.khoe=clamp(S.st.khoe-10);else S.score+=10;
+      S.score+=20;log(`✅ ${ROLE[r]} xử lý đúng: ${SOS[s.i][2]}`);S.sos=null;
+    }else die(`${SOS[s.i][2]} Xử lý sai. Cách đúng là: ${SOS[s.i][3]}.`);
+    return;
+  }
+  if(p.rest>0)return;
+  if(a.k==='cry'){
+    const c=S.cry;if(!c||r===c.hear)return;
+    if(a.v===CRY[c.i][1]){S.st[a.v]=clamp(S.st[a.v]+25);S.score+=15;log('✅ Hai người hiểu đúng ý bé')}
+    else{S.st.vui=clamp(S.st.vui-15);hurt(8,'Đoán sai tiếng khóc')}
+    S.cry=null;return;
+  }
+  if(a.k==='start'){
+    if(p.en<10)return;
+    if(a.q!==undefined){const t=S.tasks.find(t=>t.id===a.q);if(!t||QUEST[t.i][1]!==r)return;p.doing={q:a.q}}
+    else p.doing={act:a.v,step:0};
+    p.doing.order=shuffle(stepsOf(p.doing).map((s,i)=>i));return;
+  }
+  if(a.k==='cancel'){p.doing=null;return}
+  if(a.k==='step'&&p.doing){
+    const d=p.doing,steps=stepsOf(d),t=d.q!==undefined&&S.tasks.find(t=>t.id===d.q);
+    if(!steps){p.doing=null;return}
+    const cur=t?t.step:d.step;
+    if(a.v!==cur){p.en=clamp(p.en-6);if(t)t.step=0;else d.step=0;log(`❌ ${ROLE[r]} làm sai thứ tự, làm lại`);return}
+    const nx=cur+1;if(t)t.step=nx;else d.step=nx;
+    if(nx<steps.length)return;
+    p.en=clamp(p.en-11);
+    if(t){S.tasks=S.tasks.filter(x=>x!==t);S.score+=40;log(`🌟 ${ROLE[r]} hoàn thành: ${QUEST[t.i][2]}`)}
+    else{const A=ACT[d.act];
+      if(d.act==='bu'||d.act==='sua'||d.act==='dam'){if(S.st.no>80){hurt(6,'Ép bé ăn khi còn no')}}
+      for(const x in A.fx)S.st[x]=clamp(S.st[x]+A.fx[x]);S.score+=10;log(`${ROLE[r]}: ${A.n}`)}
+    p.doing=null;
+  }
+}
+function stepsOf(d){
+  if(d.q===undefined)return ACT[d.act].steps;
+  const t=S.tasks.find(t=>t.id===d.q);return t?QUEST[t.i][3]:null;
+}
+
+/* ---------- Hiển thị ---------- */
+function set(el,html){if(cache[el]!==html){cache[el]=html;$(el).innerHTML=html}}
+const btn=(r,a,label,dis,cls)=>`<button class="${cls||''}" data-r="${r}" data-a='${JSON.stringify(a)}' ${dis?'disabled':''}>${label}</button>`;
+const timebar=id=>`<div class="bar"><i data-t="${id}"></i></div>`;
+
+function panel(r){
+  const p=S.p[r],m=month();let h=`<h3>${ROLE[r]}${mode!=='local'?' (bạn)':''}</h3><div class="bar"><i data-en="${r}"></i></div><p style="font-size:12px">Năng lượng của bạn</p>`;
+  const c=S.cry;
+  if(c){
+    if(c.hear===r)h+=`<div class="clue">👂 <b>Chỉ bạn thấy:</b> ${CRY[c.i][0]}<br>Hãy nói cho người kia biết!${timebar('cry')}</div>`;
+    else h+=`<div class="clue">😭 Bé khóc! Hỏi người kia thấy gì rồi chọn:<div class="grid" style="margin-top:6px">${Object.keys(CRYBTN).map(k=>btn(r,{k:'cry',v:k},CRYBTN[k],p.rest>0)).join('')}</div>${timebar('cry')}</div>`;
+  }
+  S.tasks.filter(t=>QUEST[t.i][1]===r).forEach(t=>{const q=QUEST[t.i];h+=`<div class="task">📋 <b>${q[2]}</b> ${btn(r,{k:'start',q:t.id},'Làm',p.rest>0||p.en<10)}${timebar(t.id)}</div>`});
+  if(p.rest>0)return h+`<p class="center">💤 Đang chợp mắt…</p>`;
+  if(p.doing){
+    const d=p.doing,steps=stepsOf(d);
+    if(steps){
+      const t=d.q!==undefined&&S.tasks.find(t=>t.id===d.q),cur=t?t.step:d.step;
+      h+=`<p><b>${t?QUEST[t.i][2]:ACT[d.act].n}</b>: bấm đúng thứ tự (${cur}/${steps.length})</p><div class="grid">${d.order.map(i=>btn(r,{k:'step',v:i},(i<cur?'✔ ':'')+steps[i],i<cur)).join('')}</div><div class="row">${btn(r,{k:'cancel'},'Bỏ')}</div>`;
+      return h;
+    }
+  }
+  h+=`<div class="grid">${Object.entries(ACT).filter(([k,A])=>(!A.who||A.who===r)&&m>=(A.from||0)&&m<(A.to||99)).map(([k,A])=>btn(r,{k:'start',v:k},A.n,p.en<10)).join('')}${btn(r,{k:'rest'},'💤 Chợp mắt')}</div>`;
+  if(p.en<10)h+=`<p>Bạn mệt quá rồi, chợp mắt đi!</p>`;
+  return h;
+}
+function sosHtml(){
+  const s=S.sos;if(!s)return'';
+  const q=SOS[s.i],mine=mode==='local'?['bo','me']:[myRole];
+  let h=`<div class="sos"><b>🚨 NGUY CẤP: ${q[2]}</b>${timebar('sos')}`;
+  for(const r of mine){
+    if(r===s.who)h+=`<p>${ROLE[r]} phải xử lý NGAY:</p>`+s.opts.map(o=>btn(r,{k:'sos',v:o},q[o])).join('');
+    else h+=`<p>${ROLE[r]} hỗ trợ:</p>`+btn(r,{k:'sos',v:'call'},s.called?'✔ Đang gọi người giúp':'📞 Gọi người giúp (bấm trước)',s.called);
+  }
+  return h+'</div>';
+}
+function render(){
+  if(!S)return;
+  $('menu').classList.add('hide');
+  $('game').classList.toggle('hide',!!S.over);$('end').classList.toggle('hide',!S.over);
+  if(S.over){
+    const w=S.over.win;
+    set('end',(w?`<h1>🎂 Thôi nôi!</h1><p>${esc(S.name)} tròn 1 tuổi khỏe mạnh. Hai bạn làm được rồi!</p>`
+      :`<h1>🕊️</h1><h3>${esc(S.name)} đã thành thiên thần nhỏ</h3><p>${S.over.why}</p><p>Bé ở bên hai bạn được ${month()} tháng.</p>`)
+      +`<p><b>Điểm: ${S.score}</b></p><div class="row"><button class="primary" id="again">Chơi lại</button></div>`);
+    return;
+  }
+  const m=month(),st=S.st;
+  $('age').textContent=`👶 ${S.name} · ${m} tháng tuổi`;
+  $('score').textContent=S.paused?'⏸ Mất kết nối':`⭐ ${S.score}`;
+  $('year').style.width=Math.min(100,S.t/MONTH_SEC/12*100)+'%';
+  set('stats',Object.keys(STAT).map(k=>`<div>${STAT[k]}<div class="bar"><i data-s="${k}"></i></div></div>`).join(''));
+  document.querySelectorAll('[data-s]').forEach(e=>{const v=st[e.dataset.s];e.style.width=v+'%';e.style.background=v<25?'#d93a2b':v<50?'#f0a030':'#6bbf83'});
+  const low=Math.min(st.no,st.sach,st.ngu,st.vui),sad=S.sos||S.cry||low<25||st.khoe<35;
+  const sleep=!sad&&st.ngu>85;
+  $('eyes').setAttribute('d',sleep?'M70 88q10 8 20 0M110 88q10 8 20 0':sad?'M70 82l18 9l-18 7M130 82l-18 9l18 7':'M80 84v9M120 84v9');
+  $('mouth').setAttribute('d',sad?'M84 128q16-20 32 0q-16 8-32 0':'M82 116q18 18 36 0');
+  const sc=.7+m*.025;
+  $('bbody').setAttribute('transform',`translate(${100*(1-sc)} ${190*(1-sc)}) scale(${sc})`);
+  $('mood').textContent=S.sos?'Bé đang gặp nguy hiểm!':st.khoe<35?'Bé yếu lắm rồi…':S.cry||low<25?'Oe oe oe!':sleep?'Bé đang say ngủ':'Bé đang ngoan';
+  set('sos',sosHtml());
+  const roles=mode==='local'?['bo','me']:[myRole];
+  if(!$('p_'+roles[0])||$('players').children.length!==roles.length){
+    $('players').className='players'+(roles.length>1?' two':'');
+    $('players').innerHTML=roles.map(r=>`<div class="card ${r}" id="p_${r}"></div>`).join('');
+    roles.forEach(r=>delete cache['p_'+r]);
+  }
+  roles.forEach(r=>set('p_'+r,panel(r)));
+  set('log',S.log.map(esc).join('<br>')||'Chào mừng con đến với tổ ấm!');
+  document.querySelectorAll('[data-en]').forEach(e=>e.style.width=S.p[e.dataset.en].en+'%');
+  document.querySelectorAll('[data-t]').forEach(e=>{
+    const id=e.dataset.t,o=id==='sos'?S.sos:id==='cry'?S.cry:S.tasks.find(t=>t.id==id);
+    if(o)e.style.width=Math.max(0,o.left/o.max*100)+'%';
+  });
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- Điều khiển & mạng ---------- */
+function send(o){if(conn&&conn.open)conn.send(o)}
+function startHost(){
+  S=newState();cache={};clearInterval(timer);
+  let last=Date.now();
+  timer=setInterval(()=>{const n=Date.now(),dt=Math.min(1,(n-last)/1000);last=n;tick(dt);render();send(S)},250);
+  render();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='copy'){$('link').select();document.execCommand('copy');b.textContent='✔ Đã sao chép';return}
+  if(b.id==='again'){if(mode==='guest')send({k:'again'});else startHost();return}
+  if(!b.dataset.a)return;
+  const a=JSON.parse(b.dataset.a);
+  if(mode==='guest')send(a);else{apply(b.dataset.r,a);render();send(S)}
+});
+function pick(r){myRole=r;$('rbo').className=r==='bo'?'primary':'';$('rme').className=r==='me'?'primary':''}
+$('rbo').onclick=()=>pick('bo');$('rme').onclick=()=>pick('me');
+$('local').onclick=()=>{mode='local';startHost()};
+const PREFIX='toamnho-';
+const net=m=>$('net').textContent=m;
+function makePeer(id){
+  if(!window.Peer){net('Không tải được thư viện kết nối. Kiểm tra mạng rồi tải lại trang.');return null}
+  if(peer)peer.destroy();
+  const p=new Peer(id,window.PEER_OPTS||{});
+  p.on('error',e=>net(e.type==='peer-unavailable'?'Không tìm thấy phòng này.':e.type==='phong-da-du-nguoi'?'Phòng đã đủ hai người.':'Lỗi kết nối: '+e.type));
+  return p;
+}
+$('host').onclick=()=>{
+  const code=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X');
+  peer=makePeer(PREFIX+code);if(!peer)return;
+  net('Đang tạo phòng…');
+  const link=(window.LAN_URL||location.origin+location.pathname)+'?room='+code;
+  peer.on('open',()=>$('net').innerHTML=`Gửi link này cho người ấy, rồi chờ:
+    <input id="link" readonly value="${esc(link)}" style="width:100%;margin:8px 0;font-size:14px">
+    <button id="copy" class="primary">📋 Sao chép link mời</button>
+    <br>hoặc đọc mã phòng:<div class="code">${code}</div>`);
+  peer.on('connection',c=>{
+    if(conn&&conn.open){c.on('open',()=>c.close());return}
+    conn=c;mode='host';
+    c.on('data',d=>{
+      const other=myRole==='bo'?'me':'bo';
+      if(d.k==='again'){if(S.over)startHost()}else{apply(other,d);render();send(S)}
+    });
+    c.on('open',()=>{c.send({hello:other()});if(S&&!S.over)S.paused=false;else startHost()});
+    c.on('close',()=>{if(S){S.paused=true;render()}});
+    function other(){return myRole==='bo'?'me':'bo'}
+  });
+};
+$('join').onclick=()=>{
+  const code=$('code').value.trim().toUpperCase();if(!code)return net('Nhập mã phòng đã nhé.');
+  peer=makePeer();if(!peer)return;
+  net('Đang vào phòng…');
+  peer.on('open',()=>{
+    conn=peer.connect(PREFIX+code,{reliable:true});
+    conn.on('data',d=>{
+      if(d.hello){mode='guest';myRole=d.hello;cache={};$('players').innerHTML='';return}
+      S=d;render();
+    });
+    conn.on('close',()=>{if(S){S.paused=true;render()}});
+  });
+};
+/* Mở từ link mời thì tự vào phòng */
+const invited=new URLSearchParams(location.search).get('room');
+if(invited){$('code').value=invited;$('join').click()}
+</script>
+</body>
+</html>
