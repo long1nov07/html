@@ -96,7 +96,8 @@ button:disabled{opacity:.45;cursor:default}
 <script>
 /* Kết nối hai người qua máy chủ chuyển tiếp MQTT công khai (WebSocket) */
 if(window.mqtt)(()=>{
-const URL_='wss://mqtt.eclipseprojects.io:443/mqtt',ROOT='toamnho-v1/';
+/* Nối nhiều máy chủ cùng lúc, máy nào thông trước thì dùng */
+const BROKERS=['wss://public:public@public.cloud.shiftr.io','wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://test.mosquitto.org:8081'],ROOT='toamnho-v1/';
 class Em{constructor(){this.h={}}on(e,f){this.h[e]=f}emit(e,v){this.h[e]&&this.h[e](v)}}
 class Link extends Em{
   constructor(cli,to,from){super();Object.assign(this,{cli,to,from,open:false,last:Date.now()})}
@@ -110,41 +111,47 @@ class Link extends Em{
 }
 window.Peer=class extends Em{
   constructor(id){super();this.id=typeof id==='string'?id:null;this.me=Math.random().toString(36).slice(2,10);
-    this.cli=mqtt.connect(URL_,{connectTimeout:8000,reconnectPeriod:1500});
-    let ready=false,fails=0;
-    this.cli.on('error',()=>{});
-    this.cli.on('close',()=>{if(!ready&&++fails===3)this.emit('error',{type:'network'})});
-    this.cli.on('connect',()=>{if(ready)return;
-      const go=()=>{ready=true;this.emit('open')};
-      this.id?this.cli.subscribe(ROOT+this.id+'/h',go):go()});
-    this.cli.on('message',(t,buf)=>{let d;try{d=JSON.parse(buf)}catch(e){return}
-      if(this.id)this.asHost(d);else this.asGuest(d)});
+    this.ready=new Set();let opened=false,fails=0;
+    this.clis=BROKERS.map(u=>{
+      const c=mqtt.connect(u,{connectTimeout:8000,reconnectPeriod:2000});
+      const open=()=>{if(!opened){opened=true;this.emit('open')}};
+      c.on('error',()=>{});
+      c.on('close',()=>{this.ready.delete(c);if(!opened&&++fails===BROKERS.length*3)this.emit('error',{type:'network'})});
+      c.on('connect',()=>{
+        if(this.id)c.subscribe(ROOT+this.id+'/h',e=>{if(!e){this.ready.add(c);open()}});
+        else{open();if(this.room)this.listen(c)}});
+      c.on('message',(t,buf)=>{let d;try{d=JSON.parse(buf)}catch(e){return}
+        if(this.id)this.asHost(d,c);else this.asGuest(d,c)});
+      return c});
     addEventListener('pagehide',()=>this.link&&this.link.close());
   }
-  asHost(d){
+  listen(c){c.subscribe(ROOT+this.room+'/g/'+this.me,e=>{if(!e){this.ready.add(c);this.ask()}})}
+  ask(){const L=this.link;if(L&&!L.open)this.ready.forEach(c=>c.publish(L.to,JSON.stringify({type:'join',from:this.me})));}
+  asHost(d,cli){
     const to=ROOT+this.id+'/g/'+d.from,L=this.link;
     if(L&&L.open&&L.guest===d.from){if(d.type==='join')L.post({type:'ok'});else L.got(d);return}
     if(d.type!=='join')return;
-    if(L&&L.open){this.cli.publish(to,JSON.stringify({type:'full'}));return}
-    this.link=new Link(this.cli,to,'host');this.link.guest=d.from;
+    if(L&&L.open){cli.publish(to,JSON.stringify({type:'full'}));return}
+    this.link=new Link(cli,to,'host');this.link.guest=d.from;
     this.emit('connection',this.link);this.link.post({type:'ok'});this.link.start();
   }
   connect(room){
-    const L=this.link=new Link(this.cli,ROOT+room+'/h',this.me);
+    this.room=room;
+    const L=this.link=new Link(null,ROOT+room+'/h',this.me);
     let tries=0;
-    const ask=()=>{if(++tries>7){stop();this.emit('error',{type:'peer-unavailable'})}else L.post({type:'join'})};
-    const stop=()=>clearInterval(this.asking);
-    L.stopAsking=stop;
-    this.cli.subscribe(ROOT+room+'/g/'+this.me,()=>{ask();this.asking=setInterval(ask,1500)});
+    L.stopAsking=()=>clearInterval(this.asking);
+    this.asking=setInterval(()=>{if(!this.ready.size&&tries<1)return;
+      if(++tries>10){L.stopAsking();this.emit('error',{type:'peer-unavailable'})}else this.ask()},1500);
+    this.clis.forEach(c=>{if(c.connected)this.listen(c)});
     return L;
   }
-  asGuest(d){
+  asGuest(d,cli){
     const L=this.link;if(!L)return;
     if(d.type==='full'){L.stopAsking();this.emit('error',{type:'phong-da-du-nguoi'})}
-    else if(d.type==='ok'){if(!L.open){L.stopAsking();L.start()}}
-    else if(L.open)L.got(d);
+    else if(d.type==='ok'){if(!L.open){L.cli=cli;L.stopAsking();L.start()}}
+    else if(L.open&&cli===L.cli)L.got(d);
   }
-  destroy(){if(this.link)this.link.close();clearInterval(this.asking);this.cli.end(true)}
+  destroy(){if(this.link)this.link.close();clearInterval(this.asking);this.clis.forEach(c=>c.end(true))}
 };
 })();
 </script>
